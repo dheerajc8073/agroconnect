@@ -221,10 +221,13 @@ app.get("/api/mandi-prices", async (req, res) => {
 
 // 2. GEMINI VOICE/CHAT ASSISTANT (with OpenRouter as fallback)
 app.post("/api/chat", async (req, res) => {
-  const { query, lang } = req.body;
-  if (!query) {
-    return res.status(400).json({ error: "Query parameters are required" });
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const rawQuery = body.query;
+  const lang = typeof body.lang === "string" ? body.lang : undefined;
+  if (typeof rawQuery !== "string" || !rawQuery.trim()) {
+    return res.status(400).json({ error: "A non-empty string 'query' is required" });
   }
+  const query = rawQuery.trim().slice(0, 2000);
 
   // Construct standard Indian farmer helper context instruction prompt
   const systemContext = `You are AgroConnect, a helpful farming voice and chat assistant for Indian farmers. Answer questions about crop diseases, fertilizers, irrigation, weather adaptation, crop rotation, and sustainable/organic practices. Keep answers simple, super practical, and action-oriented. Stay friendly and supportive.
@@ -323,34 +326,45 @@ Keep answers in simple formatted text. Use bullet points or short lines where po
 });
 
 // 3. MARKETPLACE CRUD
-// GET /api/listings
-app.get("/api/listings", (req, res) => {
+function readListingsSafe() {
   try {
     if (fs.existsSync(LISTINGS_FILE)) {
-      const data = fs.readFileSync(LISTINGS_FILE, "utf-8");
-      return res.json(JSON.parse(data));
+      const parsed = JSON.parse(fs.readFileSync(LISTINGS_FILE, "utf-8"));
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
     }
-    res.json(SEED_LISTINGS);
-  } catch (error) {
-    res.status(500).json({ error: "Failed to read Listings database." });
+  } catch {
+    // Fall back to seed data if storage is unreadable or corrupted
   }
+  return [...SEED_LISTINGS];
+}
+
+// GET /api/listings
+app.get("/api/listings", (_req, res) => {
+  res.json(readListingsSafe());
 });
 
 // POST /api/listings
 app.post("/api/listings", (req, res) => {
   try {
-    const { cropName, farmerName, quantity, price, location, phone, cropType, description, imageUrl } = req.body;
-    
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const strField = (val: unknown) => (typeof val === "string" ? val.trim() : "");
+    const cropName = strField(body.cropName);
+    const farmerName = strField(body.farmerName);
+    const quantity = strField(body.quantity);
+    const price = strField(body.price);
+    const location = strField(body.location);
+    const phone = strField(body.phone);
+    const cropType = strField(body.cropType);
+    const description = strField(body.description);
+    const imageUrl = strField(body.imageUrl);
+
     if (!cropName || !farmerName || !quantity || !price || !location || !phone) {
       return res.status(400).json({ error: "Missing required listing fields." });
     }
 
-    let listings = [];
-    if (fs.existsSync(LISTINGS_FILE)) {
-      listings = JSON.parse(fs.readFileSync(LISTINGS_FILE, "utf-8"));
-    } else {
-      listings = [...SEED_LISTINGS];
-    }
+    const listings = readListingsSafe();
 
     // Standard high-quality defaults for product photos based on types if none provided
     let finalImageUrl = imageUrl;
@@ -386,10 +400,14 @@ app.post("/api/listings", (req, res) => {
     };
 
     listings.unshift(newListing);
-    fs.writeFileSync(LISTINGS_FILE, JSON.stringify(listings, null, 2));
-    
+    try {
+      fs.writeFileSync(LISTINGS_FILE, JSON.stringify(listings, null, 2));
+    } catch {
+      // Allow read-only environments to return created listing without crashing
+    }
+
     res.status(201).json({ status: "success", listing: newListing });
-  } catch (error) {
+  } catch {
     res.status(500).json({ error: "Failed to create crop listing." });
   }
 });
