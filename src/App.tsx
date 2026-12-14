@@ -75,7 +75,7 @@ export default function App() {
       quickQA: "कृषि प्रश्न उत्तर",
       askNow: "एग्रोकनेक्ट से पूछें",
       mandiHighs: "मुख्य मण्डी बाजार दरें",
-      mandiDesc: "औसत मूल्य प्रति क्विंटल (100 केंचुआ)",
+      mandiDesc: "औसत मूल्य प्रति क्विंटल (100 किग्रा)",
       allRights: "एग्रोकनेक्ट © 2026. भारतीय किसानों का सीधा सशक्तिकरण।",
       marketPriceToggle: "सरकारी मण्डी भाव",
       marketplaceToggle: "किसान सीधा बाजार",
