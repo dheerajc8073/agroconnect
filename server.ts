@@ -1,11 +1,12 @@
 import express from "express";
 import path from "path";
 import fs from "fs";
+import os from "os";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json());
 
@@ -27,11 +28,26 @@ if (geminiApiKey) {
   }
 }
 
-// Ensure the local listings storage directory exists
-const DATA_DIR = path.join(process.cwd(), "data");
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+// Ensure the local listings storage directory exists (fallback to tmpdir on read-only FS)
+function resolveDataDir(): string {
+  const candidates = [
+    path.join(process.cwd(), "data"),
+    path.join(os.tmpdir(), "agroconnect-data"),
+  ];
+  for (const dir of candidates) {
+    try {
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      return dir;
+    } catch {
+      // Try next writable location (e.g. serverless read-only filesystem)
+    }
+  }
+  return candidates[1];
 }
+
+const DATA_DIR = resolveDataDir();
 const LISTINGS_FILE = path.join(DATA_DIR, "listings.json");
 
 // Default crop listings to seed the storage if it does not exist
@@ -86,8 +102,12 @@ const SEED_LISTINGS = [
   }
 ];
 
-if (!fs.existsSync(LISTINGS_FILE)) {
-  fs.writeFileSync(LISTINGS_FILE, JSON.stringify(SEED_LISTINGS, null, 2));
+try {
+  if (!fs.existsSync(LISTINGS_FILE)) {
+    fs.writeFileSync(LISTINGS_FILE, JSON.stringify(SEED_LISTINGS, null, 2));
+  }
+} catch {
+  // Fallback safely if storage is read-only
 }
 
 // ----------------------
@@ -395,9 +415,14 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  return app.listen(PORT, "0.0.0.0", () => {
     console.log(`[AgroConnect] Full-stack server running successfully on http://0.0.0.0:${PORT}`);
   });
 }
 
-startServer();
+if (!process.env.VERCEL && process.env.AGROCONNECT_NO_LISTEN !== "1") {
+  startServer();
+}
+
+export { app, startServer };
+export default app;
