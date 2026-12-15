@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const esbuild = require('esbuild');
+
+function loadForecastModule() {
+  const result = esbuild.buildSync({
+    entryPoints: ['src/utils/priceForecast.ts'],
+    bundle: true,
+    write: false,
+    format: 'cjs',
+    platform: 'node',
+  });
+  const mod = { exports: {} };
+  const loader = new Function('module', 'exports', result.outputFiles[0].text);
+  loader(mod, mod.exports);
+  return mod.exports;
+}
+
+test('formatSignedPercent avoids +- sign artifacts', () => {
+  const { formatSignedPercent } = loadForecastModule();
+  assert.equal(formatSignedPercent(3.24), '+3.2%');
+  assert.equal(formatSignedPercent(-2.44), '-2.4%');
+  assert.equal(formatSignedPercent(-0.02), '0.0%');
+  assert.equal(formatSignedPercent(Number.NaN), '0.0%');
+});
+
+test('buildForecastSeries generates contiguous 30-day history and 7-day forecast', () => {
+  const { buildForecastSeries } = loadForecastModule();
+  const { historicalDays, forecastDays, stats } = buildForecastSeries(
+    'Onion',
+    () => 0.5,
+    new Date('2026-12-15T10:00:00Z')
+  );
+
+  assert.equal(historicalDays.length, 30);
+  assert.equal(forecastDays.length, 7);
+  assert.equal(historicalDays[29].dayIdx, 29);
+  assert.equal(forecastDays[0].dayIdx, 30);
+  assert.equal(forecastDays[6].dayIdx, 36);
+  assert.ok(!stats.expectedChange.startsWith('+-'));
+  assert.equal(stats.direction, stats.expectedChange.startsWith('-') ? 'down' : 'up');
+});
