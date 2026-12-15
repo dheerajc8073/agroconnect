@@ -136,14 +136,20 @@ const BACKUP_MANDI_DATA = [
 // ======================
 
 // 1. GET MANDI PRICES (with Government Crop API proxy and offline backup fallback)
+function firstQueryString(val: unknown): string {
+  if (typeof val === "string") return val.trim();
+  if (Array.isArray(val) && typeof val[0] === "string") return val[0].trim();
+  return "";
+}
+
 app.get("/api/mandi-prices", async (req, res) => {
+  const stateFilter = firstQueryString(req.query.state);
+  const commodityFilter = firstQueryString(req.query.commodity);
   try {
-    const { state, commodity } = req.query;
-    
     const govApiKey = process.env.GOV_DATA_API_KEY;
     let url = "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070?format=json&limit=200";
     if (govApiKey) {
-      url += `&api-key=${govApiKey}`;
+      url += `&api-key=${encodeURIComponent(govApiKey)}`;
     } else {
       // If no API key provided, go straight to fallback to keep deployment secure and clean
       throw new Error("No govApiKey configured; fetching from cache.");
@@ -182,11 +188,11 @@ app.get("/api/mandi-prices", async (req, res) => {
     }
 
     // Filter server side if requested
-    if (state) {
-      normalized = normalized.filter((r: any) => r.state && r.state.toLowerCase() === (state as string).toLowerCase());
+    if (stateFilter) {
+      normalized = normalized.filter((r: any) => r.state && r.state.toLowerCase() === stateFilter.toLowerCase());
     }
-    if (commodity) {
-      normalized = normalized.filter((r: any) => r.commodity && r.commodity.toLowerCase().includes((commodity as string).toLowerCase()));
+    if (commodityFilter) {
+      normalized = normalized.filter((r: any) => r.commodity && r.commodity.toLowerCase().includes(commodityFilter.toLowerCase()));
     }
 
     res.json({
@@ -201,13 +207,12 @@ app.get("/api/mandi-prices", async (req, res) => {
     
     // Feed the cached database backup filter
     let records = [...BACKUP_MANDI_DATA];
-    const { state, commodity } = req.query;
     
-    if (state) {
-      records = records.filter(r => r.state.toLowerCase() === (state as string).toLowerCase());
+    if (stateFilter) {
+      records = records.filter(r => r.state.toLowerCase() === stateFilter.toLowerCase());
     }
-    if (commodity) {
-      records = records.filter(r => r.commodity.toLowerCase().includes((commodity as string).toLowerCase()));
+    if (commodityFilter) {
+      records = records.filter(r => r.commodity.toLowerCase().includes(commodityFilter.toLowerCase()));
     }
     
     res.json({
@@ -412,6 +417,11 @@ app.post("/api/listings", (req, res) => {
   }
 });
 
+
+// Return JSON 404 for unknown API routes before static/SPA fallback
+app.all("/api/*", (_req, res) => {
+  res.status(404).json({ error: "API route not found" });
+});
 
 // ======================
 // VITE OR STATIC SERVING MIDDLEWARE
