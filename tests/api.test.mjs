@@ -90,6 +90,18 @@ test('AgroConnect API validates inputs and serves fallback mandi & listing route
     assert.equal(listRes.status, 200);
     const listings = await listRes.json();
     assert.equal(listings[0].cropName, 'Organic Tomato');
+
+    // Duplicate query params (?state=Karnataka&state=Punjab) must not throw TypeError
+    const dupQueryRes = await fetch(`${baseUrl}/api/mandi-prices?state=Karnataka&state=Punjab&commodity=Tomato&commodity=Onion`);
+    assert.equal(dupQueryRes.status, 200);
+    const dupJson = await dupQueryRes.json();
+    assert.ok(dupJson.records.every((r) => r.state === 'Karnataka'));
+
+    // Unknown /api routes must return JSON 404 rather than SPA HTML
+    const missingApi = await fetch(`${baseUrl}/api/nonexistent`);
+    assert.equal(missingApi.status, 404);
+    const missingBody = await missingApi.json();
+    assert.equal(missingBody.error, 'API route not found');
   } finally {
     await cleanup();
   }
