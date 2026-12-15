@@ -1,9 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { 
   Plus, Coins, Phone, User, MapPin, Layers, Loader2, 
-  Sparkles, AlertCircle, CheckCircle, ArrowRight, Image 
+  AlertCircle, CheckCircle, ArrowRight, Image 
 } from "lucide-react";
-import { Listing } from "../types";
+import { validateAndBuildListingPayload } from "../utils/listingForm";
 
 interface SellFormProps {
   onSuccessRedirect: () => void;
@@ -24,6 +24,15 @@ export default function SellForm({ onSuccessRedirect }: SellFormProps) {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current !== null) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   // High quality Unsplash farm templates to aid fast listing uploading
   const presetImages = [
@@ -40,45 +49,31 @@ export default function SellForm({ onSuccessRedirect }: SellFormProps) {
     setLoading(true);
     setErrorMessage(null);
 
-    // Form inputs validation parameters
-    if (!cropName.trim()) return setErr("Please specify crop name.");
-    if (!farmerName.trim()) return setErr("Please state farmer name.");
-    if (!quantity.trim()) return setErr("Please enter the available stock volume (quantity).");
-    
-    const priceVal = parseFloat(price);
-    if (isNaN(priceVal) || priceVal <= 0) {
-      return setErr("Please provide a valid price per kg greater than 0.");
-    }
-
-    // Phone index parameters validation
-    const cleanPhone = phone.replace(/\D/g, "");
-    if (cleanPhone.length < 10) {
-      return setErr("Please enter a valid 10-digit Indian Mobile phone number.");
-    }
-
-    if (!location.trim()) {
-      return setErr("Please supply harvest location (e.g. Mandya, Karnataka).");
+    const validated = validateAndBuildListingPayload({
+      cropName,
+      cropType,
+      farmerName,
+      quantity,
+      price,
+      phone,
+      location,
+      description,
+      imageUrl: selectedPresetImage,
+    });
+    if (validated.ok === false) {
+      return setErr(validated.error);
     }
 
     try {
       const res = await fetch("/api/listings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          cropName,
-          cropType,
-          farmerName,
-          quantity,
-          price: priceVal.toString(),
-          phone: cleanPhone,
-          location,
-          description,
-          imageUrl: selectedPresetImage || "https://images.unsplash.com/photo-1500937386664-56d1dfef3854?auto=format&fit=crop&q=80&w=400"
-        })
+        body: JSON.stringify(validated.payload)
       });
 
       if (!res.ok) {
-        throw new Error(`Failed with status ${res.status}`);
+        const errBody = await res.json().catch(() => null);
+        throw new Error(errBody?.error || `Failed with status ${res.status}`);
       }
 
       setSuccess(true);
@@ -94,14 +89,14 @@ export default function SellForm({ onSuccessRedirect }: SellFormProps) {
       setSelectedPresetImage("");
 
       // Trigger redirect after a short visual delay
-      setTimeout(() => {
+      redirectTimerRef.current = setTimeout(() => {
         setSuccess(false);
         onSuccessRedirect();
       }, 1800);
 
     } catch (err: any) {
       console.error(err);
-      setErrorMessage("Could not post crop listing. Please verify server connection.");
+      setErrorMessage(err?.message || "Could not post crop listing. Please verify server connection.");
     } finally {
       setLoading(false);
     }
@@ -144,7 +139,7 @@ export default function SellForm({ onSuccessRedirect }: SellFormProps) {
 
         {/* Failure notifications banner */}
         {errorMessage && (
-          <div className="bg-red-50 border border-red-100 p-3.5 rounded-lg flex items-start gap-2.5 text-xs text-red-700">
+          <div role="alert" className="bg-red-50 border border-red-100 p-3.5 rounded-lg flex items-start gap-2.5 text-xs text-red-700">
             <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
             <div>
               <p className="font-bold">Check form fields:</p>
@@ -328,6 +323,7 @@ export default function SellForm({ onSuccessRedirect }: SellFormProps) {
                   <button
                     key={p.url}
                     type="button"
+                    aria-pressed={selectedPresetImage === p.url}
                     onClick={() => setSelectedPresetImage(p.url)}
                     className={`p-2 rounded-lg text-xs font-medium border text-left transition relative flex items-center gap-2 overflow-hidden ${
                       selectedPresetImage === p.url
