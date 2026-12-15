@@ -1,125 +1,44 @@
 import React, { useState, useEffect } from "react";
-import { TrendingUp, Award, Calendar, ChevronRight, HelpCircle, ShieldAlert } from "lucide-react";
+import { TrendingUp, Award, Calendar, ShieldAlert } from "lucide-react";
+import {
+  buildForecastSeries,
+  CROPS_METADATA,
+  type ForecastPoint,
+  type ForecastStats,
+} from "../utils/priceForecast";
 
 interface PricePredictionProps {
   commodity?: string;
   basePrice?: number; // per kg standard
 }
 
-export default function PricePrediction({ commodity = "Tomato", basePrice = 24 }: PricePredictionProps) {
+export default function PricePrediction({ commodity = "Tomato", basePrice: _basePrice = 24 }: PricePredictionProps) {
   const [selectedCrop, setSelectedCrop] = useState(commodity);
-  const [forecastDays, setForecastDays] = useState<any[]>([]);
-  const [historicalDays, setHistoricalDays] = useState<any[]>([]);
-  const [stats, setStats] = useState({
+  const [forecastDays, setForecastDays] = useState<ForecastPoint[]>([]);
+  const [historicalDays, setHistoricalDays] = useState<ForecastPoint[]>([]);
+  const [stats, setStats] = useState<ForecastStats>({
     slope: 0.12,
     avgHistoric: 24,
     direction: "up",
     expectedChange: "+3.2%",
     peakPrice: 28.5
   });
-  const [hoveredPoint, setHoveredPoint] = useState<any | null>(null);
-
-  // Crop metadata definitions for realistic pricing walks
-  const cropsMetadata: Record<string, { base: number, volatility: number, trend: number }> = {
-    "Tomato": { base: 24, volatility: 3.5, trend: 0.15 },
-    "Wheat": { base: 23.5, volatility: 0.8, trend: 0.04 },
-    "Onion": { base: 26, volatility: 2.2, trend: -0.05 },
-    "Potato": { base: 17, volatility: 1.1, trend: 0.08 },
-    "Rice": { base: 49, volatility: 1.5, trend: 0.06 }
-  };
+  const [hoveredPoint, setHoveredPoint] = useState<ForecastPoint | null>(null);
 
   useEffect(() => {
     // When the parent selection updates, reflect it locally
-    if (commodity && cropsMetadata[commodity]) {
+    if (commodity && CROPS_METADATA[commodity]) {
       setSelectedCrop(commodity);
     }
   }, [commodity]);
 
   // Regenerate dataset when crop changes
   useEffect(() => {
-    const meta = cropsMetadata[selectedCrop] || cropsMetadata["Tomato"];
-    const base = meta.base;
-    const vol = meta.volatility;
-    const slope = meta.trend;
-
-    // Generate 30 days of retrospective pricing
-    const histData: any[] = [];
-    const now = new Date();
-    
-    let runningPrice = base - (30 * slope);
-    
-    for (let i = 30; i >= 1; i--) {
-      const date = new Date();
-      date.setDate(now.getDate() - i);
-      
-      // Random walk with trend
-      const randomNoise = (Math.random() - 0.45) * vol;
-      runningPrice = Math.max(8, runningPrice + slope + randomNoise);
-      
-      histData.push({
-        dayIdx: 30 - i,
-        date: date.toLocaleDateString([], { month: "short", day: "numeric" }),
-        price: parseFloat(runningPrice.toFixed(1)),
-        isForecast: false
-      });
-    }
-
-    // Fit a simple linear trend: Y = mx + c to historical data
-    let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
-    const N = histData.length;
-    histData.forEach((d) => {
-      sumX += d.dayIdx;
-      sumY += d.price;
-      sumXY += d.dayIdx * d.price;
-      sumXX += d.dayIdx * d.dayIdx;
-    });
-
-    const m = (N * sumXY - sumX * sumY) / (N * sumXX - sumX * sumX);
-    const c = (sumY - m * sumX) / N;
-
-    // Generate 7 days of future projection
-    const foreData: any[] = [];
-    let peak = 0;
-    for (let i = 1; i <= 7; i++) {
-      const date = new Date();
-      date.setDate(now.getDate() + i);
-      
-      // Predict using trend formula
-      const predictedIdx = 30 + i;
-      const predictedPrice = parseFloat(Math.max(10, m * predictedIdx + c).toFixed(1));
-      
-      // Expanding Uncertainty Interval (Confidence band expands outwards each day)
-      const stError = vol * 0.45;
-      const confidenceWidth = parseFloat((stError * Math.sqrt(i) * 1.5).toFixed(1));
-      const upper = parseFloat((predictedPrice + confidenceWidth).toFixed(1));
-      const lower = parseFloat(Math.max(5, predictedPrice - confidenceWidth).toFixed(1));
-
-      if (upper > peak) peak = upper;
-
-      foreData.push({
-        dayIdx: predictedIdx,
-        date: date.toLocaleDateString([], { month: "short", day: "numeric" }),
-        price: predictedPrice,
-        upper,
-        lower,
-        isForecast: true
-      });
-    }
-
+    const { historicalDays: histData, forecastDays: foreData, stats: nextStats } =
+      buildForecastSeries(selectedCrop);
     setHistoricalDays(histData);
     setForecastDays(foreData);
-
-    // Compute descriptive stats
-    const avgHist = parseFloat((sumY / N).toFixed(1));
-    const pctChange = ((foreData[6].price - histData[histData.length - 1].price) / histData[histData.length - 1].price * 100).toFixed(1);
-    
-    setStats({
-      slope: parseFloat(m.toFixed(3)),
-      avgHistoric: avgHist,
-      direction: m >= 0 ? "up" : "down",
-      expectedChange: (m >= 0 ? "+" : "") + pctChange + "%",
-      peakPrice: parseFloat(Math.max(...histData.map(d => d.price), ...foreData.map(d => d.upper)).toFixed(1))
-    });
+    setStats(nextStats);
   }, [selectedCrop]);
 
   // Combined dataset for charting
@@ -145,24 +64,27 @@ export default function PricePrediction({ commodity = "Tomato", basePrice = 24 }
   };
 
   const getForecastPath = () => {
-    if (forecastDays.length === 0) return "";
-    return forecastDays.map((d, index) => {
-      const idx = historicalDays.length - 1 + index;
-      return `${index === 0 ? "M" : "L"}${getX(idx)},${getY(d.price)}`;
-    }).join(" ");
+    if (forecastDays.length === 0 || historicalDays.length === 0) return "";
+    const lastHist = historicalDays[historicalDays.length - 1];
+    const anchor = `M${getX(historicalDays.length - 1)},${getY(lastHist.price)}`;
+    const segments = forecastDays.map((d, index) => {
+      const idx = historicalDays.length + index;
+      return `L${getX(idx)},${getY(d.price)}`;
+    });
+    return `${anchor} ${segments.join(" ")}`;
   };
 
   // Render expanding confidence interval shaded area as an SVG polygon
   const getConfidenceArea = () => {
-    if (forecastDays.length === 0) return "";
+    if (forecastDays.length === 0 || historicalDays.length === 0) return "";
     const topPoints: string[] = [];
     const bottomPoints: string[] = [];
 
     forecastDays.forEach((d, index) => {
-      const idx = historicalDays.length - 1 + index;
+      const idx = historicalDays.length + index;
       const x = getX(idx);
-      topPoints.push(`${x},${getY(d.upper)}`);
-      bottomPoints.unshift(`${x},${getY(d.lower)}`);
+      topPoints.push(`${x},${getY(d.upper ?? d.price)}`);
+      bottomPoints.unshift(`${x},${getY(d.lower ?? d.price)}`);
     });
 
     // Merge historic point as anchor
