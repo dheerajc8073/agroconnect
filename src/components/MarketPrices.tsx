@@ -4,6 +4,7 @@ import {
   Calendar, AlertCircle, Info, TrendingUp, CheckCircle, ArrowDownUp 
 } from "lucide-react";
 import { MandiRecord } from "../types";
+import { filterMandiRecords } from "../utils/mandiFilter";
 import PricePrediction from "./PricePrediction";
 
 export default function MarketPrices() {
@@ -94,26 +95,10 @@ export default function MarketPrices() {
     setTimeout(() => fetchMandiPrices(), 50);
   };
 
-  // Filter prices locally when sliders are used to minimize network request payloads
-  const filteredRecords = prices.filter((item) => {
-    // Commodity search matching
-    if (searchCommodity && !item.commodity.toLowerCase().includes(searchCommodity.toLowerCase())) {
-      return false;
-    }
-
-    // Min price boundary
-    if (minPriceFilter) {
-      const minVal = parseFloat(minPriceFilter);
-      if (parseFloat(item.modal_price) < minVal) return false;
-    }
-
-    // Max price boundary
-    if (maxPriceFilter) {
-      const maxVal = parseFloat(maxPriceFilter);
-      if (parseFloat(item.modal_price) > maxVal) return false;
-    }
-
-    return true;
+  const filteredRecords = filterMandiRecords(prices, {
+    searchCommodity,
+    minPriceFilter,
+    maxPriceFilter,
   });
 
   const uniqueStates = ["Karnataka", "Punjab", "Maharashtra", "Delhi", "Uttar Pradesh", "Haryana", "Rajasthan", "Madhya Pradesh"];
@@ -178,6 +163,7 @@ export default function MarketPrices() {
               value={searchCommodity}
               onChange={(e) => setSearchCommodity(e.target.value)}
               placeholder="Search Crop (e.g. Tomato, Rice)"
+              aria-label="Search crop commodity"
               className="w-full bg-slate-50 rounded-lg pl-9 pr-3 py-2 text-sm text-slate-800 placeholder-slate-400 border border-slate-100 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-primary/50 focus:bg-white transition"
               id="commodity_search_field"
             />
@@ -191,6 +177,7 @@ export default function MarketPrices() {
             <select
               value={selectedState}
               onChange={(e) => setSelectedState(e.target.value)}
+              aria-label="Filter by state or district"
               className="w-full bg-slate-50 rounded-lg pl-9 pr-3 py-2 text-xs text-slate-700 border border-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-primary/50 focus:bg-white transition cursor-pointer font-medium"
               id="state_filter_select"
             >
