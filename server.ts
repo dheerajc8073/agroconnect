@@ -331,6 +331,15 @@ Keep answers in simple formatted text. Use bullet points or short lines where po
 });
 
 // 3. MARKETPLACE CRUD
+function isValidHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function readListingsSafe() {
   try {
     if (fs.existsSync(LISTINGS_FILE)) {
@@ -345,9 +354,26 @@ function readListingsSafe() {
   return [...SEED_LISTINGS];
 }
 
-// GET /api/listings
-app.get("/api/listings", (_req, res) => {
-  res.json(readListingsSafe());
+// GET /api/listings (supports optional ?q= and ?type= filters)
+app.get("/api/listings", (req, res) => {
+  const firstStr = (val: unknown): string => {
+    const raw = Array.isArray(val) ? val[0] : val;
+    return typeof raw === "string" ? raw.trim() : "";
+  };
+  const q = firstStr(req.query.q).toLowerCase();
+  const cropType = firstStr(req.query.type);
+
+  let listings = readListingsSafe();
+  if (cropType) {
+    listings = listings.filter((item) => item.cropType === cropType);
+  }
+  if (q) {
+    listings = listings.filter((item) =>
+      [item.cropName, item.farmerName, item.location, item.description]
+        .some((field) => typeof field === "string" && field.toLowerCase().includes(q))
+    );
+  }
+  res.json(listings);
 });
 
 // POST /api/listings
@@ -367,6 +393,13 @@ app.post("/api/listings", (req, res) => {
 
     if (!cropName || !farmerName || !quantity || !price || !location || !phone) {
       return res.status(400).json({ error: "Missing required listing fields." });
+    }
+    const numericPrice = Number(price);
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+      return res.status(400).json({ error: "Listing price must be a positive number." });
+    }
+    if (imageUrl && !isValidHttpUrl(imageUrl)) {
+      return res.status(400).json({ error: "imageUrl must be a valid http(s) URL." });
     }
 
     const listings = readListingsSafe();
