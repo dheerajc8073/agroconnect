@@ -4,6 +4,11 @@ import {
   Search, SlidersHorizontal, User, Sparkles, Filter, Info 
 } from "lucide-react";
 import { Listing } from "../types";
+import {
+  buildWhatsAppUrl,
+  extractUniqueStates,
+  filterMarketplaceListings,
+} from "../utils/marketplace";
 
 interface MarketplaceProps {
   onGoToSellTab?: () => void;
@@ -23,7 +28,7 @@ export default function Marketplace({ onGoToSellTab }: MarketplaceProps) {
       const res = await fetch("/api/listings");
       if (res.ok) {
         const data = await res.json();
-        setListings(data);
+        setListings(Array.isArray(data) ? data : []);
       }
     } catch (err) {
       console.error("Error fetching marketplace listings:", err);
@@ -44,61 +49,17 @@ export default function Marketplace({ onGoToSellTab }: MarketplaceProps) {
   };
 
   // Extract unique locations state-level for filtering
-  const states = Array.from(new Set(listings.map(l => {
-    const parts = l.location.split(",");
-    return parts[parts.length - 1]?.trim() || "";
-  }).filter(Boolean)));
+  const states = extractUniqueStates(listings);
 
   // Filter listings
-  const filteredListings = listings.filter((item) => {
-    // Search query Matching Name / Farmer / Description
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      const matchName = item.cropName.toLowerCase().includes(q);
-      const matchFarmer = item.farmerName.toLowerCase().includes(q);
-      const matchLoc = item.location.toLowerCase().includes(q);
-      const matchDesc = item.description?.toLowerCase().includes(q) || false;
-      if (!matchName && !matchFarmer && !matchLoc && !matchDesc) return false;
-    }
-
-    // Crop category filter
-    if (selectedType && item.cropType !== selectedType) {
-      return false;
-    }
-
-    // State location filter
-    if (selectedState && !item.location.toLowerCase().includes(selectedState.toLowerCase())) {
-      return false;
-    }
-
-    // Price ceiling filter
-    if (maxPrice) {
-      const maxVal = parseFloat(maxPrice);
-      if (parseFloat(item.price) > maxVal) return false;
-    }
-
-    return true;
+  const filteredListings = filterMarketplaceListings(listings, {
+    searchQuery,
+    selectedType,
+    selectedState,
+    maxPrice,
   });
 
-  const getWhatsAppLink = (listing: Listing) => {
-    // Standardize phone number by removing any non-digits
-    let cleanedPhone = listing.phone.replace(/\D/g, "");
-    
-    // Ensure 10-digit number is prefixed with India country code 91
-    if (cleanedPhone.length === 10) {
-      cleanedPhone = "91" + cleanedPhone;
-    } else if (cleanedPhone.length === 12 && cleanedPhone.startsWith("91")) {
-      // already has 91
-    } else if (cleanedPhone.length > 10) {
-      // Just leave as-is or prefix if necessary
-    } else {
-      // default fallback
-      cleanedPhone = "91" + cleanedPhone;
-    }
-
-    const message = `Namaskar ${listing.farmerName}, I saw your AgroConnect listing for "${listing.cropName}" (${listing.quantity} available at ₹${listing.price}/kg in ${listing.location}). Is this still available?`;
-    return `https://wa.me/${cleanedPhone}?text=${encodeURIComponent(message)}`;
-  };
+  const getWhatsAppLink = (listing: Listing) => buildWhatsAppUrl(listing);
 
   const cropTypes = ["Grain", "Vegetable", "Fruit", "Spices", "Pulses", "Oilseeds", "Other"];
 
@@ -151,6 +112,7 @@ export default function Marketplace({ onGoToSellTab }: MarketplaceProps) {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search crop or farmer name..."
+              aria-label="Search marketplace listings"
               className="w-full bg-[#EAF3DE]/30 dark:bg-[#1E330A]/30 border border-[rgba(59,109,17,0.15)] rounded-xl pl-9 pr-3 py-2.5 text-sm text-[#1A2E05] dark:text-[#EAF3DE] focus:outline-none focus:ring-2 focus:ring-[#3B6D11] transition"
               id="mktp_search_query"
             />
