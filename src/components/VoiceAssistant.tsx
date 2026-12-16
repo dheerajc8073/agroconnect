@@ -29,45 +29,65 @@ export default function VoiceAssistant({ currentLang, setCurrentLang }: VoiceAss
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
+  const langRef = useRef(currentLang);
+  const speakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Initialize Speech Recognition
+  useEffect(() => {
+    langRef.current = currentLang;
+  }, [currentLang]);
+
+  // Initialize Speech Recognition once and abort cleanly on unmount
   useEffect(() => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (SpeechRecognition) {
-      const rec = new SpeechRecognition();
-      rec.continuous = false;
-      rec.interimResults = false;
+    if (!SpeechRecognition) return;
 
-      rec.onstart = () => {
-        setIsListening(true);
-        setMicError(null);
-      };
+    const rec = new SpeechRecognition();
+    rec.continuous = false;
+    rec.interimResults = false;
 
-      rec.onresult = async (event: any) => {
-        const transcript = event.results[0][0].transcript;
-        if (transcript) {
-          setIsListening(false);
-          await handleSendMessage(transcript, true);
-        }
-      };
+    rec.onstart = () => {
+      setIsListening(true);
+      setMicError(null);
+    };
 
-      rec.onerror = (event: any) => {
-        console.error("Speech recognition error", event.error);
+    rec.onresult = async (event: any) => {
+      const transcript = event?.results?.[0]?.[0]?.transcript;
+      if (transcript) {
         setIsListening(false);
-        if (event.error === "not-allowed") {
-          setMicError("Microphone access is blocked. Please unlock microphone permissions in browser settings.");
-        } else {
-          setMicError(`Voice capture error: ${event.error}`);
-        }
-      };
+        await handleSendMessage(transcript, true);
+      }
+    };
 
-      rec.onend = () => {
-        setIsListening(false);
-      };
+    rec.onerror = (event: any) => {
+      console.error("Speech recognition error", event.error);
+      setIsListening(false);
+      if (event.error === "not-allowed") {
+        setMicError("Microphone access is blocked. Please unlock microphone permissions in browser settings.");
+      } else {
+        setMicError(`Voice capture error: ${event.error}`);
+      }
+    };
 
-      recognitionRef.current = rec;
-    }
-  }, [currentLang]);
+    rec.onend = () => {
+      setIsListening(false);
+    };
+
+    recognitionRef.current = rec;
+    return () => {
+      recognitionRef.current = null;
+      try {
+        rec.abort?.();
+      } catch {
+        // Ignore teardown errors when recognition is already stopped
+      }
+      if (speakTimerRef.current) {
+        clearTimeout(speakTimerRef.current);
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   // Handle auto-scroll to bottom of chats
   useEffect(() => {
@@ -201,7 +221,7 @@ export default function VoiceAssistant({ currentLang, setCurrentLang }: VoiceAss
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: textClean, lang: currentLang })
+        body: JSON.stringify({ query: textClean, lang: langRef.current })
       });
 
       if (!res.ok) {
@@ -223,7 +243,8 @@ export default function VoiceAssistant({ currentLang, setCurrentLang }: VoiceAss
 
       // Automatically speak out the AI response if it was asked via sound coordinates
       if (wasVoice && !("speechSynthesis" in window === false)) {
-        setTimeout(() => {
+        if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
+        speakTimerRef.current = setTimeout(() => {
           handleToggleSpeak(assistantMsg.id, assistantMsg.content);
         }, 400);
       }
