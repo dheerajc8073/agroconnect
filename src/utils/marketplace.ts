@@ -9,14 +9,19 @@ export interface MarketplaceFilterOptions {
 
 export function extractUniqueStates(listings: readonly Listing[]): string[] {
   const seen = new Set<string>();
+  const states: string[] = [];
   for (const item of listings) {
     const parts = (item.location || "").split(",");
     const state = parts[parts.length - 1]?.trim();
     if (state) {
-      seen.add(state);
+      const key = state.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        states.push(state);
+      }
     }
   }
-  return Array.from(seen);
+  return states;
 }
 
 export function filterMarketplaceListings(
@@ -55,7 +60,8 @@ export function filterMarketplaceListings(
     }
 
     if (applyMaxPrice) {
-      const itemPrice = Number(item.price);
+      const rawPrice = String(item.price ?? "").trim();
+      const itemPrice = rawPrice ? Number(rawPrice) : NaN;
       if (!Number.isFinite(itemPrice) || itemPrice > maxVal) return false;
     }
 

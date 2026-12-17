@@ -103,3 +103,19 @@ test('buildWhatsAppUrl normalizes 10-digit, 0-prefixed 11-digit, and 91-prefixed
   assert.ok(url.startsWith('https://wa.me/919876543210?text='));
   assert.ok(url.includes(encodeURIComponent('Organic Tomato')));
 });
+
+test('extractUniqueStates deduplicates case-insensitively and maxPrice excludes blank prices', () => {
+  const { extractUniqueStates, filterMarketplaceListings } = loadMarketplaceHelpers();
+
+  const states = extractUniqueStates([
+    ...SAMPLE_LISTINGS,
+    { ...SAMPLE_LISTINGS[0], id: '4', location: 'Mysuru, karnataka' },
+  ]);
+  assert.deepEqual(states, ['Karnataka', 'Punjab', 'Maharashtra']);
+
+  const filtered = filterMarketplaceListings(
+    [...SAMPLE_LISTINGS, { ...SAMPLE_LISTINGS[0], id: '5', price: '   ' }],
+    { searchQuery: '', selectedType: '', selectedState: '', maxPrice: '50' }
+  );
+  assert.deepEqual(filtered.map((l) => l.id), ['1']);
+});
