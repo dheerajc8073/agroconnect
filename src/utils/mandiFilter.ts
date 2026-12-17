@@ -21,13 +21,19 @@ export function filterMandiRecords(
   const minVal = parseNonNegPrice(options.minPriceFilter);
   const maxVal = parseNonNegPrice(options.maxPriceFilter);
 
+  if (minVal !== null && maxVal !== null && minVal > maxVal) {
+    return [];
+  }
+
   return records.filter((item) => {
     if (query && !(item.commodity || "").toLowerCase().includes(query)) {
       return false;
     }
 
     if (minVal !== null || maxVal !== null) {
-      const modalPrice = Number(item.modal_price);
+      const rawModal = String(item.modal_price ?? "").trim();
+      if (!rawModal) return false;
+      const modalPrice = Number(rawModal);
       if (!Number.isFinite(modalPrice)) return false;
       if (minVal !== null && modalPrice < minVal) return false;
       if (maxVal !== null && modalPrice > maxVal) return false;
