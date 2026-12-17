@@ -38,7 +38,8 @@ export function validateAndBuildListingPayload(
   if (!farmerName) return { ok: false, error: "Please state farmer name." };
   if (!quantity) return { ok: false, error: "Please enter the available stock volume (quantity)." };
 
-  const priceVal = parseFloat(input.price);
+  const priceText = input.price.trim();
+  const priceVal = priceText ? Number(priceText) : Number.NaN;
   if (!Number.isFinite(priceVal) || priceVal <= 0) {
     return { ok: false, error: "Please provide a valid price per kg greater than 0." };
   }
@@ -52,6 +53,21 @@ export function validateAndBuildListingPayload(
     return { ok: false, error: "Please supply harvest location (e.g. Mandya, Karnataka)." };
   }
 
+  const rawImage = input.imageUrl?.trim() || "";
+  if (rawImage) {
+    const isRelative = rawImage.startsWith("/") && !rawImage.startsWith("//");
+    if (!isRelative) {
+      try {
+        const parsed = new URL(rawImage);
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+          return { ok: false, error: "Please provide a valid http(s) image URL." };
+        }
+      } catch {
+        return { ok: false, error: "Please provide a valid http(s) image URL." };
+      }
+    }
+  }
+
   return {
     ok: true,
     payload: {
@@ -63,7 +79,7 @@ export function validateAndBuildListingPayload(
       phone: cleanPhone,
       location,
       description,
-      imageUrl: input.imageUrl?.trim() || DEFAULT_LISTING_IMAGE,
+      imageUrl: rawImage || DEFAULT_LISTING_IMAGE,
     },
   };
 }
