@@ -79,4 +79,24 @@ test('filterMandiRecords trims commodity queries and validates min/max bounds', 
     maxPriceFilter: '-10',
   });
   assert.equal(badBound.length, 3);
+
+  // Blank modal_price must not coerce to 0 under price bounds
+  const withBlank = [
+    ...SAMPLE_RECORDS,
+    { ...SAMPLE_RECORDS[0], commodity: 'Potato', modal_price: '   ' },
+  ];
+  const zeroBounded = filterMandiRecords(withBlank, {
+    searchCommodity: '',
+    minPriceFilter: '0',
+    maxPriceFilter: '2000',
+  });
+  assert.deepEqual(zeroBounded.map((r) => r.commodity), ['Tomato']);
+
+  // Inverted bounds return empty immediately
+  const inverted = filterMandiRecords(SAMPLE_RECORDS, {
+    searchCommodity: '',
+    minPriceFilter: '3000',
+    maxPriceFilter: '1000',
+  });
+  assert.deepEqual(inverted, []);
 });
