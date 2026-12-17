@@ -50,4 +50,43 @@ test('validateAndBuildListingPayload trims fields and enforces 10-digit phone', 
   assert.equal(ok.payload.quantity, '100 kg');
   assert.equal(ok.payload.location, 'Kolar, KA');
   assert.equal(ok.payload.imageUrl, DEFAULT_LISTING_IMAGE);
+
+  const badPrice = validateAndBuildListingPayload({
+    cropName: 'Tomato',
+    cropType: 'Vegetable',
+    farmerName: 'Asha',
+    quantity: '100 kg',
+    price: '35abc',
+    phone: '9876543210',
+    location: 'Kolar',
+    description: '',
+  });
+  assert.equal(badPrice.ok, false);
+
+  const badImg = validateAndBuildListingPayload({
+    cropName: 'Tomato',
+    cropType: 'Vegetable',
+    farmerName: 'Asha',
+    quantity: '100 kg',
+    price: '35',
+    phone: '9876543210',
+    location: 'Kolar',
+    description: '',
+    imageUrl: 'javascript:alert(1)',
+  });
+  assert.equal(badImg.ok, false);
+
+  const validImg = validateAndBuildListingPayload({
+    cropName: 'Tomato',
+    cropType: 'Vegetable',
+    farmerName: 'Asha',
+    quantity: '100 kg',
+    price: '35',
+    phone: '9876543210',
+    location: 'Kolar',
+    description: '',
+    imageUrl: ' https://example.com/tomato.jpg ',
+  });
+  assert.equal(validImg.ok, true);
+  assert.equal(validImg.payload.imageUrl, 'https://example.com/tomato.jpg');
 });
