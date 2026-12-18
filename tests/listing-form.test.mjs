@@ -89,4 +89,23 @@ test('validateAndBuildListingPayload trims fields and enforces 10-digit phone', 
   });
   assert.equal(validImg.ok, true);
   assert.equal(validImg.payload.imageUrl, 'https://example.com/tomato.jpg');
+
+  for (const unsafeUrl of [
+    'https://user:secret@example.com/tomato.jpg',
+    'https://example.com\\tomato.jpg',
+    '/\\evil.com/tomato.png',
+  ]) {
+    const rejected = validateAndBuildListingPayload({
+      cropName: 'Tomato',
+      cropType: 'Vegetable',
+      farmerName: 'Asha',
+      quantity: '100 kg',
+      price: '35',
+      phone: '9876543210',
+      location: 'Kolar',
+      description: '',
+      imageUrl: unsafeUrl,
+    });
+    assert.equal(rejected.ok, false);
+  }
 });
