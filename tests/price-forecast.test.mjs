@@ -43,3 +43,18 @@ test('buildForecastSeries generates contiguous 30-day history and 7-day forecast
   assert.ok(!stats.expectedChange.startsWith('+-'));
   assert.equal(stats.direction, stats.expectedChange.startsWith('-') ? 'down' : 'up');
 });
+
+test('buildForecastSeries rejects Object.prototype keys and falls back safely', () => {
+  const { buildForecastSeries } = loadForecastModule();
+  for (const key of ['toString', 'constructor', '__proto__']) {
+    const { historicalDays, forecastDays, stats } = buildForecastSeries(
+      key,
+      () => 0.5,
+      new Date('2026-12-15T10:00:00Z')
+    );
+    assert.equal(historicalDays.length, 30);
+    assert.equal(forecastDays.length, 7);
+    assert.ok(Number.isFinite(stats.avgHistoric));
+    assert.ok(Number.isFinite(stats.peakPrice));
+  }
+});
