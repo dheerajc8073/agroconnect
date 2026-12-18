@@ -46,7 +46,9 @@ export function buildForecastSeries(
   forecastDays: ForecastPoint[];
   stats: ForecastStats;
 } {
-  const meta = CROPS_METADATA[crop] || CROPS_METADATA.Tomato;
+  const meta = Object.hasOwn(CROPS_METADATA, crop)
+    ? CROPS_METADATA[crop]
+    : CROPS_METADATA.Tomato;
   const base = meta.base;
   const vol = meta.volatility;
   const slope = meta.trend;
