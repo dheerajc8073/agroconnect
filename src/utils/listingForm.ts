@@ -55,11 +55,14 @@ export function validateAndBuildListingPayload(
 
   const rawImage = input.imageUrl?.trim() || "";
   if (rawImage) {
+    if (rawImage.includes("\\")) {
+      return { ok: false, error: "Please provide a valid http(s) image URL." };
+    }
     const isRelative = rawImage.startsWith("/") && !rawImage.startsWith("//");
     if (!isRelative) {
       try {
         const parsed = new URL(rawImage);
-        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || parsed.username || parsed.password) {
           return { ok: false, error: "Please provide a valid http(s) image URL." };
         }
       } catch {
