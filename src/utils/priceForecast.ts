@@ -37,6 +37,30 @@ export function formatSignedPercent(pct: number): string {
   return "0.0%";
 }
 
+export function scaleChartX(
+  idx: number,
+  pointCount: number,
+  svgWidth: number,
+  paddingX: number
+): number {
+  const usableWidth = svgWidth - paddingX * 2;
+  if (pointCount <= 1) return paddingX + usableWidth / 2;
+  return paddingX + (idx / (pointCount - 1)) * usableWidth;
+}
+
+export function scaleChartY(
+  price: number,
+  minVal: number,
+  maxVal: number,
+  svgHeight: number,
+  paddingY: number
+): number {
+  const usableHeight = svgHeight - paddingY * 2;
+  const span = maxVal - minVal;
+  if (!Number.isFinite(span) || span <= 0) return svgHeight - paddingY - usableHeight / 2;
+  return svgHeight - paddingY - ((price - minVal) / span) * usableHeight;
+}
+
 export function buildForecastSeries(
   crop: string,
   rng: () => number = Math.random,
