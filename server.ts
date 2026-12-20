@@ -189,10 +189,14 @@ app.get("/api/mandi-prices", async (req, res) => {
 
     // Filter server side if requested
     if (stateFilter) {
-      normalized = normalized.filter((r: any) => r.state && r.state.toLowerCase() === stateFilter.toLowerCase());
+      normalized = normalized.filter(
+        (r: any) => typeof r.state === "string" && r.state.trim().toLowerCase() === stateFilter.toLowerCase()
+      );
     }
     if (commodityFilter) {
-      normalized = normalized.filter((r: any) => r.commodity && r.commodity.toLowerCase().includes(commodityFilter.toLowerCase()));
+      normalized = normalized.filter(
+        (r: any) => typeof r.commodity === "string" && r.commodity.toLowerCase().includes(commodityFilter.toLowerCase())
+      );
     }
 
     res.json({
@@ -332,8 +336,10 @@ Keep answers in simple formatted text. Use bullet points or short lines where po
 
 // 3. MARKETPLACE CRUD
 function isValidHttpUrl(rawUrl: string): boolean {
+  if (!rawUrl || rawUrl.includes("\\")) return false;
   try {
     const parsed = new URL(rawUrl);
+    if (parsed.username || parsed.password) return false;
     return parsed.protocol === "http:" || parsed.protocol === "https:";
   } catch {
     return false;
@@ -393,6 +399,13 @@ app.post("/api/listings", (req, res) => {
 
     if (!cropName || !farmerName || !quantity || !price || !location || !phone) {
       return res.status(400).json({ error: "Missing required listing fields." });
+    }
+    if (cropName.length > 120 || farmerName.length > 120 || quantity.length > 60 || location.length > 120 || description.length > 1000) {
+      return res.status(400).json({ error: "One or more listing fields exceed maximum length." });
+    }
+    const cleanPhoneDigits = phone.replace(/\D/g, "");
+    if (cleanPhoneDigits.length < 10 || cleanPhoneDigits.length > 15) {
+      return res.status(400).json({ error: "Please provide a valid 10 to 15 digit contact phone number." });
     }
     const numericPrice = Number(price);
     if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
