@@ -3,6 +3,8 @@ import { TrendingUp, Award, Calendar, ShieldAlert } from "lucide-react";
 import {
   buildForecastSeries,
   CROPS_METADATA,
+  scaleChartX,
+  scaleChartY,
   type ForecastPoint,
   type ForecastStats,
 } from "../utils/priceForecast";
@@ -54,8 +56,8 @@ export default function PricePrediction({ commodity = "Tomato", basePrice: _base
   const minVal = 0; // Let bottom represent 0 to keep crop scaling realistic
   const maxVal = stats.peakPrice * 1.15;
 
-  const getX = (idx: number) => paddingX + (idx / (allPoints.length - 1)) * (svgWidth - paddingX * 2);
-  const getY = (price: number) => svgHeight - paddingY - ((price - minVal) / (maxVal - minVal)) * (svgHeight - paddingY * 2);
+  const getX = (idx: number) => scaleChartX(idx, allPoints.length, svgWidth, paddingX);
+  const getY = (price: number) => scaleChartY(price, minVal, maxVal, svgHeight, paddingY);
 
   // Render SVG Path strings
   const getHistoricPath = () => {

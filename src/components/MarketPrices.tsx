@@ -25,17 +25,27 @@ export default function MarketPrices() {
   // Auto-refresh countdown tracking (60 seconds)
   const [countdown, setCountdown] = useState(60);
   const countdownTimerRef = useRef<any>(null);
+  const fetchAbortRef = useRef<AbortController | null>(null);
 
-  const fetchMandiPrices = async (isManual = false) => {
+  const fetchMandiPrices = async (_isManual = false, overrides?: { state?: string; commodity?: string }) => {
+    fetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+
+    const stateParam = overrides?.state !== undefined ? overrides.state : selectedState;
+    const commodityParam = overrides?.commodity !== undefined ? overrides.commodity : searchCommodity;
+
     setLoading(true);
     setErrorMsg(null);
     try {
       // Fetch prices from our server-side secure proxy
       const queryParams = new URLSearchParams();
-      if (selectedState) queryParams.append("state", selectedState);
-      if (searchCommodity) queryParams.append("commodity", searchCommodity);
+      if (stateParam) queryParams.append("state", stateParam);
+      if (commodityParam) queryParams.append("commodity", commodityParam);
 
-      const response = await fetch(`/api/mandi-prices?${queryParams.toString()}`);
+      const response = await fetch(`/api/mandi-prices?${queryParams.toString()}`, {
+        signal: controller.signal,
+      });
       if (!response.ok) {
         throw new Error(`Server returned error status ${response.status}`);
       }
@@ -48,17 +58,23 @@ export default function MarketPrices() {
         throw new Error("Invalid mandi prices format returned");
       }
     } catch (err: any) {
+      if (err?.name === "AbortError") return;
       console.error("Failed to load crop prices:", err);
       setErrorMsg("Failed to connect with online government registries. Serving local market copies.");
     } finally {
-      setLoading(false);
-      setCountdown(60); // Reset timer
+      if (fetchAbortRef.current === controller) {
+        setLoading(false);
+        setCountdown(60); // Reset timer
+      }
     }
   };
 
   // Trigger initial fetch and pull on filters shift
   useEffect(() => {
     fetchMandiPrices();
+    return () => {
+      fetchAbortRef.current?.abort();
+    };
   }, [selectedState]);
 
   // Set up 60-second automated refresh timer
@@ -84,15 +100,14 @@ export default function MarketPrices() {
     setSearchCommodity("");
     setMinPriceFilter("");
     setMaxPriceFilter("");
-    fetchMandiPrices();
+    fetchMandiPrices(false, { state: "", commodity: "" });
   };
 
   // Hot quick tagging for easier user typing on phones
   const handleQuickCropTag = (crop: string) => {
     setSearchCommodity(crop);
     setPredictedCrop(crop);
-    // Trigger immediate search
-    setTimeout(() => fetchMandiPrices(), 50);
+    fetchMandiPrices(false, { state: selectedState, commodity: crop });
   };
 
   const filteredRecords = filterMandiRecords(prices, {
