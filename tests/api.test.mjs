@@ -116,6 +116,35 @@ test('AgroConnect API validates inputs and serves fallback mandi & listing route
     });
     assert.equal(badImageUrl.status, 400);
 
+    const credImageUrl = await fetch(`${baseUrl}/api/listings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        cropName: 'Tomato',
+        farmerName: 'Kiran',
+        quantity: '10 kg',
+        price: '25',
+        location: 'Kolar',
+        phone: '9876543210',
+        imageUrl: 'https://user:pass@example.com/tomato.jpg',
+      }),
+    });
+    assert.equal(credImageUrl.status, 400);
+
+    const badPhone = await fetch(`${baseUrl}/api/listings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        cropName: 'Tomato',
+        farmerName: 'Kiran',
+        quantity: '10 kg',
+        price: '25',
+        location: 'Kolar',
+        phone: '123',
+      }),
+    });
+    assert.equal(badPhone.status, 400);
+
     const filteredListingsRes = await fetch(`${baseUrl}/api/listings?q=Tomato&type=Vegetable`);
     assert.equal(filteredListingsRes.status, 200);
     const filteredListings = await filteredListingsRes.json();
