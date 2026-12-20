@@ -58,3 +58,11 @@ test('buildForecastSeries rejects Object.prototype keys and falls back safely', 
     assert.ok(Number.isFinite(stats.peakPrice));
   }
 });
+
+test('scaleChartX and scaleChartY guard zero denominators cleanly', () => {
+  const { scaleChartX, scaleChartY } = loadForecastModule();
+  assert.equal(scaleChartX(0, 1, 560, 45), 280);
+  assert.equal(scaleChartX(0, 0, 560, 45), 280);
+  assert.equal(scaleChartY(20, 20, 20, 220, 25), 110);
+  assert.equal(scaleChartY(20, 30, 10, 220, 25), 110);
+});
