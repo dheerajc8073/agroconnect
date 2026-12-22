@@ -7,12 +7,19 @@ export interface MarketplaceFilterOptions {
   maxPrice: string;
 }
 
+function extractStateFromLocation(location: string): string {
+  const parts = (location || "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return parts[parts.length - 1] || "";
+}
+
 export function extractUniqueStates(listings: readonly Listing[]): string[] {
   const seen = new Set<string>();
   const states: string[] = [];
   for (const item of listings) {
-    const parts = (item.location || "").split(",");
-    const state = parts[parts.length - 1]?.trim();
+    const state = extractStateFromLocation(item.location);
     if (state) {
       const key = state.toLowerCase();
       if (!seen.has(key)) {
@@ -54,7 +61,7 @@ export function filterMarketplaceListings(
 
     if (
       stateFilter &&
-      !(item.location || "").toLowerCase().includes(stateFilter)
+      extractStateFromLocation(item.location).toLowerCase() !== stateFilter
     ) {
       return false;
     }
@@ -70,7 +77,12 @@ export function filterMarketplaceListings(
 }
 
 export function normalizeIndianWhatsAppPhone(rawPhone: string): string {
-  const digits = (rawPhone || "").replace(/\D/g, "");
+  let digits = (rawPhone || "").replace(/\D/g, "");
+  if (digits.length === 14 && digits.startsWith("0091")) {
+    digits = digits.slice(2);
+  } else if (digits.length === 13 && digits.startsWith("910")) {
+    return "91" + digits.slice(3);
+  }
   if (digits.length === 10) {
     return "91" + digits;
   }
