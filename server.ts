@@ -2,6 +2,7 @@ import express from "express";
 import path from "path";
 import fs from "fs";
 import os from "os";
+import { randomUUID } from "crypto";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 
@@ -9,6 +10,12 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json());
+app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (err instanceof SyntaxError && "body" in err) {
+    return res.status(400).json({ error: "Invalid JSON request body." });
+  }
+  next(err);
+});
 
 // Initialize Gemini SDK with optional environment variable for robust assistant fallback and telemetry
 let ai: GoogleGenAI | null = null;
@@ -159,16 +166,18 @@ app.get("/api/mandi-prices", async (req, res) => {
     // Setting up the fetch with a timeout of 3.5 seconds so that the application remains snappy
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3500);
-    
-    const response = await fetch(url, { signal: controller.signal });
-    clearTimeout(timeoutId);
-    
-    if (!response.ok) {
-      throw new Error(`Government API returned HTTP status ${response.status}`);
+    let data: any;
+    try {
+      const response = await fetch(url, { signal: controller.signal });
+      if (!response.ok) {
+        throw new Error(`Government API returned HTTP status ${response.status}`);
+      }
+      data = await response.json();
+    } finally {
+      clearTimeout(timeoutId);
     }
-    
-    const data = await response.json();
-    let records = data.records || [];
+
+    const records = Array.isArray(data?.records) ? data.records : [];
     
     // Normalize properties since Government formats can have uppercase or lowercase fields
     let normalized = records.map((r: any) => ({
@@ -230,9 +239,9 @@ app.get("/api/mandi-prices", async (req, res) => {
 
 // 2. GEMINI VOICE/CHAT ASSISTANT (with OpenRouter as fallback)
 app.post("/api/chat", async (req, res) => {
-  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
   const rawQuery = body.query;
-  const lang = typeof body.lang === "string" ? body.lang : undefined;
+  const lang = typeof body.lang === "string" ? body.lang.trim().toLowerCase() : undefined;
   if (typeof rawQuery !== "string" || !rawQuery.trim()) {
     return res.status(400).json({ error: "A non-empty string 'query' is required" });
   }
@@ -283,36 +292,42 @@ Keep answers in simple formatted text. Use bullet points or short lines where po
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 6000); // 6 Sec timeout for snappy speech assistant
 
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": "https://aistudio.google.com/build",
-        "X-Title": "AgroConnect Farming Assistant"
-      },
-      body: JSON.stringify({
-        model: "mistralai/mistral-7b-instruct:free", // Use free fallback or standard instruct model
-        messages: [{ role: "user", content: promptMessage }]
-      }),
-      signal: controller.signal
-    });
+    let responseStatus = 0;
+    let content: unknown;
+    try {
+      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": "https://aistudio.google.com/build",
+          "X-Title": "AgroConnect Farming Assistant"
+        },
+        body: JSON.stringify({
+          model: "mistralai/mistral-7b-instruct:free", // Use free fallback or standard instruct model
+          messages: [{ role: "user", content: promptMessage }]
+        }),
+        signal: controller.signal
+      });
 
-    clearTimeout(timeoutId);
-
-    if (response.ok) {
-      const data = await response.json();
-      const content = data?.choices?.[0]?.message?.content;
-      if (content) {
-        return res.json({
-          status: "success",
-          response: content.trim(),
-          source: "OpenRouter (Mistral 7B)",
-          confidence: "94%"
-        });
+      responseStatus = response.status;
+      if (response.ok) {
+        const data = await response.json();
+        content = data?.choices?.[0]?.message?.content;
       }
+    } finally {
+      clearTimeout(timeoutId);
     }
-    throw new Error(`OpenRouter returned status ${response.status}`);
+
+    if (typeof content === "string" && content.trim()) {
+      return res.json({
+        status: "success",
+        response: content.trim(),
+        source: "OpenRouter (Mistral 7B)",
+        confidence: "94%"
+      });
+    }
+    throw new Error(`OpenRouter returned status ${responseStatus}`);
     
   } catch (orError: any) {
     console.warn("OpenRouter API error/timeout, using offline recovery engine...", orError.message || orError);
@@ -351,7 +366,7 @@ function readListingsSafe() {
     if (fs.existsSync(LISTINGS_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(LISTINGS_FILE, "utf-8"));
       if (Array.isArray(parsed)) {
-        return parsed;
+        return parsed.filter((item) => item !== null && typeof item === "object" && !Array.isArray(item));
       }
     }
   } catch {
@@ -371,7 +386,10 @@ app.get("/api/listings", (req, res) => {
 
   let listings = readListingsSafe();
   if (cropType) {
-    listings = listings.filter((item) => item.cropType === cropType);
+    const lowerType = cropType.toLowerCase();
+    listings = listings.filter(
+      (item) => typeof item.cropType === "string" && item.cropType.trim().toLowerCase() === lowerType
+    );
   }
   if (q) {
     listings = listings.filter((item) =>
@@ -385,7 +403,7 @@ app.get("/api/listings", (req, res) => {
 // POST /api/listings
 app.post("/api/listings", (req, res) => {
   try {
-    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
     const strField = (val: unknown) => (typeof val === "string" ? val.trim() : "");
     const cropName = strField(body.cropName);
     const farmerName = strField(body.farmerName);
@@ -400,7 +418,17 @@ app.post("/api/listings", (req, res) => {
     if (!cropName || !farmerName || !quantity || !price || !location || !phone) {
       return res.status(400).json({ error: "Missing required listing fields." });
     }
-    if (cropName.length > 120 || farmerName.length > 120 || quantity.length > 60 || location.length > 120 || description.length > 1000) {
+    if (
+      cropName.length > 120 ||
+      farmerName.length > 120 ||
+      quantity.length > 60 ||
+      location.length > 120 ||
+      description.length > 1000 ||
+      phone.length > 30 ||
+      price.length > 32 ||
+      cropType.length > 40 ||
+      imageUrl.length > 2048
+    ) {
       return res.status(400).json({ error: "One or more listing fields exceed maximum length." });
     }
     const cleanPhoneDigits = phone.replace(/\D/g, "");
@@ -438,11 +466,11 @@ app.post("/api/listings", (req, res) => {
     }
 
     const newListing = {
-      id: Date.now().toString(),
+      id: `${Date.now()}-${randomUUID().slice(0, 8)}`,
       cropName,
       farmerName,
       quantity,
-      price,
+      price: numericPrice.toString(),
       location,
       phone,
       cropType: cropType || "Other",
