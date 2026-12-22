@@ -119,3 +119,57 @@ test('extractUniqueStates deduplicates case-insensitively and maxPrice excludes 
   );
   assert.deepEqual(filtered.map((l) => l.id), ['1']);
 });
+
+test('filterMarketplaceListings matches state segment without locality false positives and handles trailing commas', () => {
+  const {
+    extractUniqueStates,
+    filterMarketplaceListings,
+    normalizeIndianWhatsAppPhone,
+  } = loadMarketplaceHelpers();
+
+  const listings = [
+    ...SAMPLE_LISTINGS,
+    { ...SAMPLE_LISTINGS[0], id: '6', location: 'Punjab Bagh, Delhi' },
+    { ...SAMPLE_LISTINGS[0], id: '7', location: 'Bengaluru, Karnataka' },
+    { ...SAMPLE_LISTINGS[0], id: '8', location: 'Pune, Maharashtra, ' },
+  ];
+
+  // Trailing comma must not drop Maharashtra or insert empty state
+  assert.deepEqual(extractUniqueStates(listings), [
+    'Karnataka',
+    'Punjab',
+    'Maharashtra',
+    'Delhi',
+  ]);
+
+  // Filtering by Punjab must match Amritsar, Punjab (id 2), not Punjab Bagh, Delhi (id 6)
+  const punjabOnly = filterMarketplaceListings(listings, {
+    searchQuery: '',
+    selectedType: '',
+    selectedState: 'Punjab',
+    maxPrice: '',
+  });
+  assert.deepEqual(punjabOnly.map((l) => l.id), ['2']);
+
+  // Filtering by Bengal must not false-match Bengaluru, Karnataka
+  const bengalOnly = filterMarketplaceListings(listings, {
+    searchQuery: '',
+    selectedType: '',
+    selectedState: 'Bengal',
+    maxPrice: '',
+  });
+  assert.deepEqual(bengalOnly, []);
+
+  // Trailing comma in location still matches Maharashtra
+  const mhOnly = filterMarketplaceListings(listings, {
+    searchQuery: '',
+    selectedType: '',
+    selectedState: 'maharashtra',
+    maxPrice: '',
+  });
+  assert.deepEqual(mhOnly.map((l) => l.id), ['3', '8']);
+
+  // International 0091 and +91 0-trunk numbers normalize for wa.me links
+  assert.equal(normalizeIndianWhatsAppPhone('00919876543210'), '919876543210');
+  assert.equal(normalizeIndianWhatsAppPhone('+91 09876543210'), '919876543210');
+});
