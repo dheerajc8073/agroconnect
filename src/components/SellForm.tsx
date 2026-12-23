@@ -223,7 +223,8 @@ export default function SellForm({ onSuccessRedirect }: SellFormProps) {
                   onChange={(e) => setPrice(e.target.value)}
                   placeholder="e.g. 45"
                   required
-                  min="1"
+                  min="0.01"
+                  step="0.01"
                   className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-brand-primary/50 focus:bg-white transition"
                   id="form_crop_price"
                 />
@@ -324,7 +325,9 @@ export default function SellForm({ onSuccessRedirect }: SellFormProps) {
                     key={p.url}
                     type="button"
                     aria-pressed={selectedPresetImage === p.url}
-                    onClick={() => setSelectedPresetImage(p.url)}
+                    onClick={() =>
+                      setSelectedPresetImage((prev) => (prev === p.url ? "" : p.url))
+                    }
                     className={`p-2 rounded-lg text-xs font-medium border text-left transition relative flex items-center gap-2 overflow-hidden ${
                       selectedPresetImage === p.url
                         ? 'bg-lime-50 text-brand-primary border-brand-primary ring-2 ring-brand-primary/10'
