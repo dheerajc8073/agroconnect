@@ -66,3 +66,25 @@ test('scaleChartX and scaleChartY guard zero denominators cleanly', () => {
   assert.equal(scaleChartY(20, 20, 20, 220, 25), 110);
   assert.equal(scaleChartY(20, 30, 10, 220, 25), 110);
 });
+
+test('resolveForecastCrop maps mandi variants and rejects prototype keys safely', () => {
+  const { resolveForecastCrop, buildForecastSeries } = loadForecastModule();
+
+  assert.equal(resolveForecastCrop('maize'), 'Maize');
+  assert.equal(resolveForecastCrop('Bajra(Pearl Millet)'), 'Bajra');
+  assert.equal(resolveForecastCrop('Red Onion'), 'Onion');
+  assert.equal(resolveForecastCrop('Soya Bean'), 'Soya Bean');
+  assert.equal(resolveForecastCrop('Unknown Crop'), 'Tomato');
+  assert.equal(resolveForecastCrop(''), 'Tomato');
+  assert.equal(resolveForecastCrop('toString'), 'Tomato');
+  assert.equal(resolveForecastCrop('constructor'), 'Tomato');
+  assert.equal(resolveForecastCrop('__proto__'), 'Tomato');
+
+  const { forecastDays, stats } = buildForecastSeries(
+    'Bajra(Pearl Millet)',
+    () => 0.5,
+    new Date('2026-12-15T10:00:00Z')
+  );
+  assert.equal(forecastDays.length, 7);
+  assert.ok(stats.avgHistoric > 18 && stats.avgHistoric < 25);
+});
