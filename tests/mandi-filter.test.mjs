@@ -100,3 +100,29 @@ test('filterMandiRecords trims commodity queries and validates min/max bounds', 
   });
   assert.deepEqual(inverted, []);
 });
+
+test('filterMandiRecords parses comma-formatted modal_price and rejects punctuation-only values', () => {
+  const { filterMandiRecords } = loadMandiFilter();
+
+  const records = [
+    ...SAMPLE_RECORDS,
+    { ...SAMPLE_RECORDS[0], commodity: 'Garlic', modal_price: '2,800' },
+    { ...SAMPLE_RECORDS[0], commodity: 'Chilli', modal_price: ',,,' },
+    { ...SAMPLE_RECORDS[0], commodity: 1234, modal_price: '1900' },
+  ];
+
+  const bounded = filterMandiRecords(records, {
+    searchCommodity: '',
+    minPriceFilter: '2500',
+    maxPriceFilter: '3000',
+  });
+  assert.deepEqual(bounded.map((r) => r.commodity), ['Garlic']);
+
+  const nonStringCommodity = filterMandiRecords(records, {
+    searchCommodity: '123',
+    minPriceFilter: '',
+    maxPriceFilter: '',
+  });
+  assert.equal(nonStringCommodity.length, 1);
+  assert.equal(nonStringCommodity[0].commodity, 1234);
+});

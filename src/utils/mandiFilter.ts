@@ -13,6 +13,15 @@ function parseNonNegPrice(raw: string): number | null {
   return Number.isFinite(num) && num >= 0 ? num : null;
 }
 
+function parseModalPrice(raw: unknown): number | null {
+  const trimmed = String(raw ?? "").trim();
+  if (!trimmed) return null;
+  const normalized = trimmed.replace(/,/g, "");
+  if (!normalized) return null;
+  const num = Number(normalized);
+  return Number.isFinite(num) ? num : null;
+}
+
 export function filterMandiRecords(
   records: readonly MandiRecord[],
   options: MandiFilterOptions
@@ -26,15 +35,19 @@ export function filterMandiRecords(
   }
 
   return records.filter((item) => {
-    if (query && !(item.commodity || "").toLowerCase().includes(query)) {
-      return false;
+    if (query) {
+      const commodityText =
+        typeof item.commodity === "string"
+          ? item.commodity
+          : String(item.commodity ?? "");
+      if (!commodityText.toLowerCase().includes(query)) {
+        return false;
+      }
     }
 
     if (minVal !== null || maxVal !== null) {
-      const rawModal = String(item.modal_price ?? "").trim();
-      if (!rawModal) return false;
-      const modalPrice = Number(rawModal);
-      if (!Number.isFinite(modalPrice)) return false;
+      const modalPrice = parseModalPrice(item.modal_price);
+      if (modalPrice === null) return false;
       if (minVal !== null && modalPrice < minVal) return false;
       if (maxVal !== null && modalPrice > maxVal) return false;
     }
