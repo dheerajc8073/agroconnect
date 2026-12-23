@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { TrendingUp, Award, Calendar, ShieldAlert } from "lucide-react";
 import {
   buildForecastSeries,
-  CROPS_METADATA,
+  resolveForecastCrop,
   scaleChartX,
   scaleChartY,
   type ForecastPoint,
@@ -15,7 +15,7 @@ interface PricePredictionProps {
 }
 
 export default function PricePrediction({ commodity = "Tomato", basePrice: _basePrice = 24 }: PricePredictionProps) {
-  const [selectedCrop, setSelectedCrop] = useState(commodity);
+  const [selectedCrop, setSelectedCrop] = useState(() => resolveForecastCrop(commodity));
   const [forecastDays, setForecastDays] = useState<ForecastPoint[]>([]);
   const [historicalDays, setHistoricalDays] = useState<ForecastPoint[]>([]);
   const [stats, setStats] = useState<ForecastStats>({
@@ -28,9 +28,9 @@ export default function PricePrediction({ commodity = "Tomato", basePrice: _base
   const [hoveredPoint, setHoveredPoint] = useState<ForecastPoint | null>(null);
 
   useEffect(() => {
-    // When the parent selection updates, reflect it locally
-    if (commodity && CROPS_METADATA[commodity]) {
-      setSelectedCrop(commodity);
+    // When the parent selection updates, reflect it locally using safe metadata lookup
+    if (commodity && commodity.trim()) {
+      setSelectedCrop(resolveForecastCrop(commodity));
     }
   }, [commodity]);
 
@@ -116,7 +116,14 @@ export default function PricePrediction({ commodity = "Tomato", basePrice: _base
               Auto Regressive
             </span>
           </div>
-          <h2 className="font-display font-bold text-lg text-slate-800 mt-1">7-Day Krishi Price Forecast</h2>
+          <h2 className="font-display font-bold text-lg text-slate-800 mt-1">
+            7-Day Krishi Price Forecast
+            {!["Tomato", "Wheat", "Onion", "Potato", "Rice"].includes(selectedCrop) && (
+              <span className="ml-2 text-xs font-semibold px-2 py-0.5 rounded-md bg-lime-100 text-brand-primary align-middle">
+                {selectedCrop}
+              </span>
+            )}
+          </h2>
           <p className="text-xs text-slate-400">Projected trend using past 30 days of Mandi indices</p>
         </div>
 
@@ -152,7 +159,7 @@ export default function PricePrediction({ commodity = "Tomato", basePrice: _base
         <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
           <p className="text-[10px] text-slate-400 font-medium font-sans uppercase">Next Week Peak Range</p>
           <p className="text-base font-bold text-brand-primary font-mono mt-0.5">
-            ₹{forecastDays[6]?.upper || 30}<span className="text-xs font-normal text-slate-500 font-sans">/kg</span>
+            ₹{forecastDays[6]?.upper ?? 30}<span className="text-xs font-normal text-slate-500 font-sans">/kg</span>
           </p>
         </div>
       </div>

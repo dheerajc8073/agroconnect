@@ -27,7 +27,31 @@ export const CROPS_METADATA: Record<string, CropMeta> = {
   Onion: { base: 26, volatility: 2.2, trend: -0.05 },
   Potato: { base: 17, volatility: 1.1, trend: 0.08 },
   Rice: { base: 49, volatility: 1.5, trend: 0.06 },
+  Maize: { base: 20.5, volatility: 1.2, trend: 0.05 },
+  Apple: { base: 98, volatility: 4.5, trend: 0.12 },
+  Garlic: { base: 115, volatility: 5.0, trend: 0.18 },
+  Chilli: { base: 140, volatility: 5.5, trend: 0.1 },
+  "Soya Bean": { base: 43, volatility: 1.8, trend: 0.07 },
+  Bajra: { base: 21, volatility: 1.0, trend: 0.03 },
 };
+
+export function resolveForecastCrop(crop: string): string {
+  const trimmed = typeof crop === "string" ? crop.trim() : "";
+  if (!trimmed) return "Tomato";
+  if (Object.hasOwn(CROPS_METADATA, trimmed)) return trimmed;
+
+  const lower = trimmed.toLowerCase();
+  const keys = Object.keys(CROPS_METADATA);
+  const exactInsensitive = keys.find((k) => k.toLowerCase() === lower);
+  if (exactInsensitive) return exactInsensitive;
+
+  const normalized = lower.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+  const matched = keys.find((k) => {
+    const kl = k.toLowerCase();
+    return normalized === kl || normalized.includes(kl);
+  });
+  return matched ?? "Tomato";
+}
 
 export function formatSignedPercent(pct: number): string {
   const safe = Number.isFinite(pct) ? pct : 0;
@@ -70,9 +94,8 @@ export function buildForecastSeries(
   forecastDays: ForecastPoint[];
   stats: ForecastStats;
 } {
-  const meta = Object.hasOwn(CROPS_METADATA, crop)
-    ? CROPS_METADATA[crop]
-    : CROPS_METADATA.Tomato;
+  const resolvedCrop = resolveForecastCrop(crop);
+  const meta = CROPS_METADATA[resolvedCrop];
   const base = meta.base;
   const vol = meta.volatility;
   const slope = meta.trend;
