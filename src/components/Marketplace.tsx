@@ -17,6 +17,7 @@ interface MarketplaceProps {
 export default function Marketplace({ onGoToSellTab }: MarketplaceProps) {
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedType, setSelectedType] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
@@ -24,14 +25,17 @@ export default function Marketplace({ onGoToSellTab }: MarketplaceProps) {
 
   const fetchListings = async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await fetch("/api/listings");
-      if (res.ok) {
-        const data = await res.json();
-        setListings(Array.isArray(data) ? data : []);
+      if (!res.ok) {
+        throw new Error(`Unable to load listings (HTTP ${res.status})`);
       }
+      const data = await res.json();
+      setListings(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Error fetching marketplace listings:", err);
+      setError(err instanceof Error ? err.message : "Failed to load marketplace listings.");
     } finally {
       setLoading(false);
     }
@@ -184,6 +188,22 @@ export default function Marketplace({ onGoToSellTab }: MarketplaceProps) {
         </div>
 
       </div>
+
+      {error && !loading && (
+        <div
+          role="alert"
+          className="glass-card rounded-2xl border border-red-300/60 bg-red-50/70 dark:bg-red-950/30 p-4 flex items-center justify-between gap-3 text-xs text-red-700 dark:text-red-300"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void fetchListings()}
+            className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-700 transition cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Main product card grid */}
       {loading ? (
