@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { 
   Leaf, Droplet, Sprout, Layers, Compass, HelpCircle, 
   Sparkles, Loader2, BookOpen, Sunrise, Check, ChevronRight, AlertCircle 
@@ -9,6 +9,13 @@ export default function FarmingTips() {
   const [plannerResult, setPlannerResult] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [activeCategory, setActiveCategory] = useState<"all" | "organic" | "water" | "rotation" | "soil">("all");
+  const planAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      planAbortRef.current?.abort();
+    };
+  }, []);
 
   const currentMonthIdx = new Date().getMonth();
   const monthNames = [
@@ -59,6 +66,10 @@ export default function FarmingTips() {
     e.preventDefault();
     if (!plannerCrop.trim()) return;
 
+    planAbortRef.current?.abort();
+    const controller = new AbortController();
+    planAbortRef.current = controller;
+
     setIsGenerating(true);
     setPlannerResult(null);
 
@@ -68,19 +79,25 @@ export default function FarmingTips() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: promptMessage, lang: "en" })
+        body: JSON.stringify({ query: promptMessage, lang: "en" }),
+        signal: controller.signal
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        setPlannerResult(data.response);
-      } else {
-        throw new Error();
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
       }
-    } catch (err) {
+      const data = await res.json();
+      if (typeof data?.response !== "string" || !data.response.trim()) {
+        throw new Error("Empty advisory response");
+      }
+      setPlannerResult(data.response);
+    } catch (err: any) {
+      if (err?.name === "AbortError") return;
       setPlannerResult("Failed to generate plan. Please try again when server is online.");
     } finally {
-      setIsGenerating(false);
+      if (planAbortRef.current === controller) {
+        setIsGenerating(false);
+      }
     }
   };
 
