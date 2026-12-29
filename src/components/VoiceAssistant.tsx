@@ -132,7 +132,7 @@ export default function VoiceAssistant({ currentLang, setCurrentLang }: VoiceAss
   // Toggle speech synthesis read out aloud
   const handleToggleSpeak = (messageId: string, text: string) => {
     if (!("speechSynthesis" in window)) {
-      alert("Text-to-speech is not supported on this device.");
+      setMicError("Text-to-speech is not supported on this device.");
       return;
     }
 
