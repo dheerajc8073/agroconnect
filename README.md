@@ -66,10 +66,16 @@ agroconnect/
 │   │   ├── PricePrediction.tsx
 │   │   ├── SellForm.tsx
 │   │   └── VoiceAssistant.tsx
+│   ├── utils/
+│   │   ├── listingForm.ts
+│   │   ├── mandiFilter.ts
+│   │   ├── marketplace.ts
+│   │   └── priceForecast.ts
 │   ├── App.tsx
 │   ├── index.css
 │   ├── main.tsx
 │   └── types.ts
+├── tests/               # Node test suite (API & pure utility tests)
 ├── .env.example
 ├── .gitignore
 ├── index.html
@@ -139,6 +145,7 @@ npm run dev      # run local development server
 npm run build    # build frontend and server bundle
 npm run start    # serve built app
 npm run lint     # TypeScript type-check
+npm test         # build bundle and run tests/*.test.mjs
 ```
 
 ## Notes
